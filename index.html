@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Video call</title>
+<style>
+:root{--bg:#eef1f6;--fg:#172033;--card:#fff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#10151f;--fg:#eef1f6;--card:#1c2433;color-scheme:dark}}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif}
+[hidden]{display:none!important}
+#setup{height:100%;display:flex;flex-direction:column;justify-content:center;gap:14px;max-width:420px;margin:auto;padding:24px}
+input[type=text],.pick,#start{width:100%;padding:16px;border-radius:14px;border:0;font:inherit;background:var(--card);color:var(--fg);text-align:center}
+#start{background:#1f8f4e;color:#fff;font-weight:600}
+#call{position:fixed;inset:0;background:#000;color:#fff}
+#remote{width:100%;height:100%;object-fit:cover}
+#info{position:absolute;top:calc(env(safe-area-inset-top,0px) + 16px);left:16px;text-shadow:0 1px 4px #000}
+#who{font-size:22px;font-weight:600}
+#self{position:absolute;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 120px);width:28vw;max-width:140px;aspect-ratio:3/4;object-fit:cover;border-radius:16px;background:#222;touch-action:none}
+#self.mirror{transform:scaleX(-1)}
+#bar{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:12px;padding:16px 12px calc(env(safe-area-inset-bottom,0px) + 24px)}
+#bar button{width:68px;height:68px;border-radius:50%;border:0;background:#0009;color:#fff;font-size:12px}
+#bar button.off{background:#fff;color:#000}
+#bar svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+#bar button.off{position:relative}
+#bar button.off::after{content:"";position:absolute;left:14px;right:14px;top:33px;border-top:3px solid;transform:rotate(-45deg)}
+#bar #end{background:#d93636}
+</style>
+</head>
+<body>
+<div id="setup">
+  <h1>Video call</h1>
+  <input type="text" id="name" placeholder="Caller name">
+  <label class="pick"><span id="fileLabel">Upload video</span><input type="file" id="file" accept="video/*" hidden></label>
+  <button id="start">Start call</button>
+  <p id="msg" role="status"></p>
+</div>
+<div id="call" hidden>
+  <video id="remote" playsinline loop></video>
+  <div id="info"><div id="who"></div><div id="time">00:00</div></div>
+  <video id="self" class="mirror" playsinline autoplay muted></video>
+  <div id="bar">
+    <button id="cam" aria-label="Camera"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="M15 10l7-4v12l-7-4"/></svg></button>
+    <button id="flip" aria-label="Flip camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 0 1 14-4M20 13a8 8 0 0 1-14 4M18 2v5h-5M6 22v-5h5"/></svg></button>
+    <button id="sound" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg></button>
+    <button id="end" aria-label="End call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let stream=null,facing='user',camOn=true,timer,url,req=0;
+function stopCam(){req++;stream?.getTracks().forEach(t=>t.stop());stream=null;$('self').srcObject=null}
+async function startCam(){
+  stopCam();const mine=req;
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing}});
+    if(mine!==req){s.getTracks().forEach(t=>t.stop());return}
+    stream=s;$('self').srcObject=s;$('self').classList.toggle('mirror',facing==='user');
+  }catch(e){alert('Camera unavailable. Open the page over https and allow camera access.')}
+}
+$('file').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  if(url)URL.revokeObjectURL(url);
+  url=URL.createObjectURL(f);$('remote').src=url;$('fileLabel').textContent=f.name;
+};
+$('start').onclick=()=>{
+  if(!url){$('msg').textContent='Upload a video first.';return}
+  $('who').textContent=$('name').value||'Caller';
+  $('setup').hidden=true;$('call').hidden=false;
+  const v=$('remote');v.currentTime=0;v.muted=false;$('sound').classList.remove('off');v.play().catch(()=>{});
+  camOn=true;$('cam').classList.remove('off');$('self').hidden=false;startCam();
+  const t0=Date.now();$('time').textContent='00:00';
+  timer=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);$('time').textContent=[s/60,s%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':')},500);
+};
+$('cam').onclick=()=>{camOn=!camOn;$('cam').classList.toggle('off',!camOn);$('self').hidden=!camOn;camOn?startCam():stopCam()};
+$('flip').onclick=()=>{if(!camOn)return;facing=facing==='user'?'environment':'user';startCam()};
+$('sound').onclick=()=>{const v=$('remote');v.muted=!v.muted;$('sound').classList.toggle('off',v.muted)};
+$('end').onclick=()=>{clearInterval(timer);stopCam();$('remote').pause();$('call').hidden=true;$('setup').hidden=false};
+$('self').onpointermove=e=>{
+  if(!e.buttons)return;const el=e.target;
+  el.style.left=Math.max(0,Math.min(innerWidth-el.offsetWidth,e.clientX-el.offsetWidth/2))+'px';
+  el.style.top=Math.max(0,Math.min(innerHeight-el.offsetHeight,e.clientY-el.offsetHeight/2))+'px';
+  el.style.right='auto';el.style.bottom='auto';
+};
+</script>
+</body>
+</html>
